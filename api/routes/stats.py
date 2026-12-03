@@ -65,7 +65,7 @@ def get_stats(city: str | None = Query(default=None)):
             "kpis": {
                 "delitos_totales": delitos_totales,
                 "tasa_por_1000": round(tasa_promedio, 2),
-                "hotspots_activos": hotspots_activos if hotspots_activos > 0 else 6,
+                "hotspots_activos": hotspots_activos,
                 "riesgo_promedio": round(riesgo_promedio, 2),
             }
         }

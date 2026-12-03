@@ -1,36 +1,50 @@
-This is a [Next.js](https://nextjs.org) project bootstrapped with [`create-next-app`](https://nextjs.org/docs/app/api-reference/cli/create-next-app).
+# PIPAC · Frontend
 
-## Getting Started
+Interfaz web de PIPAC (Next.js 16, App Router, React 19, Tailwind CSS v4 y Leaflet).
 
-First, run the development server:
+## Ejecutar
 
 ```bash
-npm run dev
-# or
-yarn dev
-# or
-pnpm dev
-# or
-bun dev
+npm ci
+NEXT_PUBLIC_API_URL=http://localhost:8000 npm run dev   # http://localhost:3000
 ```
 
-Open [http://localhost:3000](http://localhost:3000) with your browser to see the result.
+La API (FastAPI) debe aceptar el origen del frontend. `localhost:3000` ya está permitido; para otros
+dominios (por ejemplo Vercel) define `CORS_ORIGINS=https://tu-dominio.vercel.app` en el backend.
 
-You can start editing the page by modifying `app/page.tsx`. The page auto-updates as you edit the file.
+Sin datasets procesados las vistas muestran estados vacíos. Para cargarlos:
+`curl -X POST http://localhost:8000/api/v1/datasets/refresh/local`.
 
-This project uses [`next/font`](https://nextjs.org/docs/app/building-your-application/optimizing/fonts) to automatically optimize and load [Geist](https://vercel.com/font), a new font family for Vercel.
+## Rutas
 
-## Learn More
+| Ruta | Contenido | Endpoints |
+|---|---|---|
+| `/` | Mapa a pantalla completa (inicio). Círculos por municipio según el índice de riesgo, capas activables, panel con ranking, recomendaciones y nota metodológica. Clic en el mapa: reportes cercanos y botón para reportar ahí | `/predictions`, `/predictions/risk-map`, `/stats`, `/alerts`, `/models/metrics`, `/denuncias`, `/denuncias/cercanas` |
+| `/denunciar` | Formulario de reporte en tres pasos con validación. Acepta `?lat=&lon=&ciudad=` | `POST /api/v1/denuncias/` |
+| `/denuncias` | Reportes ciudadanos filtrables por municipio y tipo (`?ciudad=&tipo=`) | `/api/v1/denuncias/` |
+| `/modelo` | Métricas de los clasificadores, matrices de confusión y advertencia de fuga de datos | `/api/v1/models/metrics` |
+| `/canales` | Canales oficiales de denuncia y prevención | — |
 
-To learn more about Next.js, take a look at the following resources:
+`/mapa` redirige a `/`. Búsqueda global: `Ctrl K` o el botón «Buscar».
 
-- [Next.js Documentation](https://nextjs.org/docs) - learn about Next.js features and API.
-- [Learn Next.js](https://nextjs.org/learn) - an interactive Next.js tutorial.
+Las predicciones nacionales llegan sin coordenadas; `lib/gazetteer.ts` las ubica en la cabecera
+municipal (capitales y ciudades principales). Los municipios que no están en ese listado aparecen
+en el ranking pero no en el mapa.
 
-You can check out [the Next.js GitHub repository](https://github.com/vercel/next.js) - your feedback and contributions are welcome!
+## Estructura
 
-## Deploy on Vercel
+```
+src/
+  app/                 rutas (cada page.tsx es delgado)
+  components/
+    shell/             AppShell (barra superior), búsqueda, estado de la API
+    map/               MapHome (estado + panel), RiskMap (Leaflet, sin SSR), capas, secciones del panel
+    denuncias/         formulario, listado, ítem de reporte, canales oficiales
+    modelo/            reporte de métricas del modelo
+    ui/                Panel, PageHeader, estados de carga/error/vacío
+  lib/                 cliente API, hook useApi, tipos, catálogo, nomenclátor y formato
+```
 
-The easiest way to deploy your Next.js app is to use the [Vercel Platform](https://vercel.com/new?utm_medium=default-template&filter=next.js&utm_source=create-next-app&utm_campaign=create-next-app-readme) from the creators of Next.js.
-
-Check out our [Next.js deployment documentation](https://nextjs.org/docs/app/building-your-application/deploying) for more details.
+Tokens de diseño (colores, radios, z-index) en `src/app/globals.css` bajo `@theme`.
+Estética de mapa impreso: papel y tinta, esquinas rectas, reglas en lugar de tarjetas, Archivo +
+Source Serif 4 + IBM Plex Mono. El rojo (`brand`) marca la acción principal y el riesgo alto.

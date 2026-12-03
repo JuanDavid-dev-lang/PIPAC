@@ -1,5 +1,6 @@
 from __future__ import annotations
 
+import os
 from pathlib import Path
 from fastapi import FastAPI
 from fastapi.responses import RedirectResponse
@@ -16,6 +17,7 @@ from api.routes.territorios import router as territorios_router
 from api.routes.entidades import router as entidades_router
 from api.routes.buscador import router as buscador_router
 from api.routes.denuncias import router as denuncias_router
+from api.routes.models import router as models_router
 from preprocessing.etl import run_default_etl
 
 # Módulo Últimas Denuncias Nacionales
@@ -37,6 +39,7 @@ app.add_middleware(
         "http://127.0.0.1:3000",
         "http://localhost:8050",
         "http://127.0.0.1:8050",
+        *[origin.strip() for origin in os.getenv("CORS_ORIGINS", "").split(",") if origin.strip()],
     ],
     allow_credentials=True,
     allow_methods=["*"],
@@ -53,6 +56,7 @@ app.include_router(territorios_router)
 app.include_router(entidades_router)
 app.include_router(buscador_router)
 app.include_router(denuncias_router)
+app.include_router(models_router)
 app.include_router(latest_reports_router)
 
 

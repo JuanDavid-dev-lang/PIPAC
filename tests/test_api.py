@@ -104,3 +104,32 @@ def test_denuncias_use_persistent_local_storage(monkeypatch, tmp_path):
     denuncias.get_engine.cache_clear()
     with sqlite3.connect(database_path) as conn:
         assert conn.execute("SELECT COUNT(*) FROM denuncias_ciudadanas").fetchone()[0] == 1
+
+
+def test_model_metrics_endpoint():
+    response = client.get("/api/v1/models/metrics")
+    assert response.status_code == 200
+    data = response.json()
+    assert isinstance(data["models"], list)
+    assert isinstance(data["leakage_warning"], bool)
+    for model in data["models"]:
+        assert {"id", "nombre", "f1", "roc_auc", "confusion_matrix"} <= model.keys()
+
+
+def test_collect_metrics_flags_perfect_scores(tmp_path):
+    from api.routes.models import collect_metrics
+
+    (tmp_path / "rf.metrics.json").write_text('{"f1": 1.0, "roc_auc": 1.0}', encoding="utf-8")
+    assert collect_metrics(tmp_path)["leakage_warning"] is True
+
+    (tmp_path / "dt.metrics.json").write_text('{"f1": 0.81, "roc_auc": 0.88}', encoding="utf-8")
+    result = collect_metrics(tmp_path)
+    assert result["leakage_warning"] is False
+    assert [m["id"] for m in result["models"]] == ["dt", "rf"]
+
+
+def test_collect_metrics_skips_corrupt_file(tmp_path):
+    from api.routes.models import collect_metrics
+
+    (tmp_path / "xgb.metrics.json").write_text("{no es json", encoding="utf-8")
+    assert collect_metrics(tmp_path) == {"models": [], "leakage_warning": False}

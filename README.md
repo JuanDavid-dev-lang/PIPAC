@@ -14,7 +14,7 @@
 
 <br/>
 
-<img src="https://img.shields.io/badge/Estado-En_Desarrollo-yellow?style=for-the-badge"/>
+<img src="https://img.shields.io/badge/Estado-Pausado_·_lo_retoma_el_CIAI-lightgrey?style=for-the-badge"/>
 <img src="https://img.shields.io/badge/Licencia-MIT-green?style=for-the-badge"/>
 <img src="https://img.shields.io/badge/Colombia-Escala_Nacional-FCD116?style=for-the-badge"/>
 
@@ -27,8 +27,17 @@
 
 ---
 
+> [!WARNING]
+> **Proyecto abandonado por su equipo original.** El desarrollo se detuvo y el repositorio queda
+> congelado tal como está. El **CIAI de la Universitaria Tecnológica de Santander (UTS)** retomará
+> el proyecto más adelante. Antes de usarlo, lee la sección [Estado del proyecto](#️-estado-del-proyecto):
+> resume qué funciona, qué no y por dónde seguir.
+
+---
+
 ## 📌 Tabla de Contenidos
 
+- [⏸️ Estado del proyecto](#️-estado-del-proyecto)
 - [🎯 Objetivo](#-objetivo)
 - [🏗️ Arquitectura](#️-arquitectura)
 - [🧠 Modelo de Machine Learning](#-modelo-de-machine-learning)
@@ -36,10 +45,40 @@
 - [📁 Estructura del Proyecto](#-estructura-del-proyecto)
 - [🗃️ Datasets Oficiales](#️-datasets-oficiales)
 - [🚀 Instalación](#-instalación-y-ejecución)
+- [🖥️ Interfaz web](#️-interfaz-web)
 - [🔌 API Endpoints](#-api-endpoints)
 - [🐳 Docker](#-docker)
 - [🧪 Tests](#-tests)
 - [📊 Stack Tecnológico](#-stack-tecnológico)
+
+---
+
+## ⏸️ Estado del proyecto
+
+El equipo original abandonó PIPAC y no le dará más mantenimiento. El **CIAI (UTS)** lo retomará; mientras tanto,
+este es el punto exacto en el que quedó.
+
+**Qué funciona**
+
+- ETL local desde los CSV de `datasets/raw/` (`POST /api/v1/datasets/refresh/local`) y API FastAPI con tests en verde (`pytest tests/`).
+- Interfaz web en Next.js: mapa de riesgo por municipio como pantalla principal, reportes ciudadanos, formulario de reporte, transparencia del modelo y canales oficiales (ver [Interfaz web](#️-interfaz-web)).
+- Registro de reportes ciudadanos en PostgreSQL/PostGIS o, para pruebas, en SQLite (`DATABASE_URL=sqlite:///pipac.db`).
+
+**Problemas conocidos (pendientes para quien lo retome)**
+
+1. **Fuga de datos en el modelo.** Los cinco clasificadores marcan 1,0 en todas las métricas porque `es_riesgo_alto` se deriva de `densidad_eventos_30d`, que también es predictora. Hay que excluir esa variable o redefinir el objetivo (por ejemplo, eventos del periodo siguiente) y reentrenar. La interfaz ya muestra esta advertencia.
+2. **Endpoints con datos fijos.** `/api/v1/predictions/risk-map`, `/predictions/alerts` y `/predictions/trend` devuelven valores escritos a mano, no salidas del modelo.
+3. **Predicciones sin coordenadas.** El dataset nacional no trae lat/lon; el frontend ubica los municipios con un nomenclátor de cabeceras (`frontend/src/lib/gazetteer.ts`), así que la posición es aproximada y algunos municipios no aparecen en el mapa.
+4. **Variables vacías a escala nacional.** `tasa_crimen_1000` y los hotspots DBSCAN salen en 0 con el dataset nacional.
+5. **Despliegue.** Para que el frontend publicado consuma la API, define `CORS_ORIGINS` en el backend con el dominio del frontend.
+6. El dashboard en Dash (`dashboard/`) quedó sin actualizar y no sigue el diseño de la interfaz web.
+
+**Siguientes pasos sugeridos**
+
+1. Corregir la fuga de datos y reentrenar; publicar métricas reales.
+2. Conectar `risk-map`, `alerts` y `trend` a las salidas del modelo.
+3. Agregar coordenadas municipales al ETL (por ejemplo, con el código DANE) para no depender del nomenclátor del frontend.
+4. Decidir si el dashboard en Dash se mantiene o se retira.
 
 ---
 
@@ -149,7 +188,7 @@ El modelo utiliza **11 variables predictoras** (7 categóricas + 4 numéricas), 
 ```
 PIPAC/
 ├── api/                    → FastAPI: endpoints REST (main.py, routes/)
-├── frontend/               → Next.js 16 + React 19 (desplegado en Vercel)
+├── frontend/               → Interfaz web Next.js 16 + React 19 (mapa de riesgo)
 ├── preprocessing/          → ETL: limpieza, features, homologación territorial
 ├── training/               → Entrenamiento de modelos (train.py, hotspots.py)
 ├── src/                    → Módulos auxiliares de pipeline e integración ML
@@ -210,6 +249,28 @@ python -m training.train
 
 ---
 
+## 🖥️ Interfaz web
+
+La interfaz está en `frontend/` (Next.js 16, React 19, Tailwind CSS v4, Leaflet). El mapa es la pantalla principal:
+
+| Ruta | Contenido |
+|---|---|
+| `/` | Mapa de riesgo por municipio con capas, ranking de municipios, recomendaciones y nota metodológica. Clic en el mapa: reportes cercanos y botón para reportar en ese punto |
+| `/denunciar` | Formulario de reporte ciudadano en tres pasos, con validación y geolocalización |
+| `/denuncias` | Reportes ciudadanos filtrables por municipio y tipo |
+| `/modelo` | Métricas de los clasificadores, matrices de confusión y advertencia de fuga de datos |
+| `/canales` | Canales oficiales de denuncia (123, 122, 112, ¡A Denunciar!, CAI Virtual) y prevención |
+
+```bash
+cd frontend
+npm ci
+NEXT_PUBLIC_API_URL=http://localhost:8000 npm run dev   # → http://localhost:3000
+```
+
+Más detalle en [`frontend/README.md`](frontend/README.md).
+
+---
+
 ## 🔌 API Endpoints
 
 | Método | Endpoint | Descripción |
@@ -222,6 +283,10 @@ python -m training.train
 | `GET` | `/api/v1/predictions/trend` | Proyección de tendencias por ML |
 | `GET` | `/api/v1/stats` | Estadísticas agregadas |
 | `GET` | `/api/v1/alerts` | Alertas activas |
+| `GET` | `/api/v1/models/metrics` | Métricas de los clasificadores y aviso de fuga de datos |
+| `GET` / `POST` | `/api/v1/denuncias/` | Listar y registrar reportes ciudadanos |
+| `GET` | `/api/v1/denuncias/cercanas` | Reportes cercanos a una coordenada |
+| `GET` | `/api/v1/buscador/` | Búsqueda de municipios y entidades |
 | `POST` | `/api/v1/datasets/refresh/local` | Refrescar datasets localmente |
 
 > 📖 Documentación interactiva en `/docs` (Swagger UI)
